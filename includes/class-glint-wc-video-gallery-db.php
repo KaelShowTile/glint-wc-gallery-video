@@ -25,59 +25,69 @@ class Glint_WC_Video_Gallery_DB {
             video_url text NOT NULL,
             product_id bigint(20) unsigned NOT NULL,
             PRIMARY KEY (video_id),
-            UNIQUE KEY product_id (product_id)
+            KEY product_id (product_id)
         ) $charset_collate;";
 
         require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
         dbDelta($sql);
-    }
 
-    /**
-     * Insert or update video for a product
-     */
-    public static function save_video($product_id, $video_type, $video_url) {
-        global $wpdb;
-
-        $table_name = $wpdb->prefix . 'glint_wc_video_gallery';
-
-        // Check if video already exists for this product
-        $existing = $wpdb->get_row($wpdb->prepare("SELECT video_id FROM $table_name WHERE product_id = %d", $product_id));
-
-        if ($existing) {
-            // Update
-            $wpdb->update(
-                $table_name,
-                array(
-                    'video_type' => $video_type,
-                    'video_url' => $video_url
-                ),
-                array('product_id' => $product_id),
-                array('%s', '%s'),
-                array('%d')
-            );
-        } else {
-            // Insert
-            $wpdb->insert(
-                $table_name,
-                array(
-                    'video_type' => $video_type,
-                    'video_url' => $video_url,
-                    'product_id' => $product_id
-                ),
-                array('%s', '%s', '%d')
-            );
+        // Check if unique index exists and drop it if it does
+        $index_exists = $wpdb->get_row("SHOW INDEX FROM {$table_name} WHERE Key_name = 'product_id' AND Non_unique = 0");
+        if ($index_exists) {
+            $wpdb->query("ALTER TABLE {$table_name} DROP INDEX product_id");
+            $wpdb->query("ALTER TABLE {$table_name} ADD INDEX product_id (product_id)");
         }
     }
 
     /**
-     * Get video for a product
+     * Save multiple videos for a product
+     */
+    public static function save_videos($product_id, $videos) {
+        global $wpdb;
+
+        $table_name = $wpdb->prefix . 'glint_wc_video_gallery';
+
+        // First, delete all existing videos for this product
+        self::delete_video($product_id);
+
+        // Then insert the new videos
+        if (!empty($videos) && is_array($videos)) {
+            foreach ($videos as $video) {
+                if (!empty($video['type']) && !empty($video['url'])) {
+                    $wpdb->insert(
+                        $table_name,
+                        array(
+                            'video_type' => $video['type'],
+                            'video_url' => $video['url'],
+                            'product_id' => $product_id
+                        ),
+                        array('%s', '%s', '%d')
+                    );
+                }
+            }
+        }
+    }
+
+    /**
+     * Get first video for a product
      */
     public static function get_video($product_id) {
         global $wpdb;
 
         $table_name = $wpdb->prefix . 'glint_wc_video_gallery';
 
-        return $wpdb->get_row($wpdb->prepare("SELECT * FROM $table_name WHERE product_id = %d", $product_id));
+        return $wpdb->get_row($wpdb->prepare("SELECT * FROM $table_name WHERE product_id = %d ORDER BY video_id ASC LIMIT 1", $product_id));
+    }
+
+    /**
+     * Get all videos for a product
+     */
+    public static function get_videos($product_id) {
+        global $wpdb;
+
+        $table_name = $wpdb->prefix . 'glint_wc_video_gallery';
+
+        return $wpdb->get_results($wpdb->prepare("SELECT * FROM $table_name WHERE product_id = %d ORDER BY video_id ASC", $product_id));
     }
 
     /**
